@@ -1,5 +1,7 @@
 name: Build APK
-on: [push, workflow_dispatch]
+on:
+  push:
+  workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -7,21 +9,40 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Pilih zip terbaru
+
+      - name: Ekstrak zip terbaru
+        id: zip
         run: |
-          Z=$(for f in launcher-*.zip; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -n | tail -1 | cut -d' ' -f2-)
-          echo "NAMA=${Z%.zip}" >> "$GITHUB_ENV"
-          unzip -o "$Z"
+          ZIP=""; BEST=0
+          for f in $(ls launcher-tahap*.zip | sort -V); do
+            T=$(git log -1 --format=%ct -- "$f")
+            if [ "$T" -ge "$BEST" ]; then BEST=$T; ZIP=$f; fi
+          done
+          echo "Membangun: $ZIP"
+          NAME="${ZIP%.zip}"
+          mkdir -p /tmp/src
+          unzip -q "$ZIP" -d /tmp/src
+          DIR=/tmp/src
+          if [ ! -f "$DIR/build.gradle.kts" ]; then DIR=$(dirname "$(find /tmp/src -name build.gradle.kts | head -n 1)"); fi
+          echo "name=apk-$NAME" >> "$GITHUB_OUTPUT"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
+        with: {distribution: temurin, java-version: 17}
+
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - run: gradle assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk "$NAMA.apk"
+        with: {gradle-version: '8.9'}
+
+      - name: Build
+        working-directory: ${{ steps.zip.outputs.dir }}
+        run: gradle assembleDebug --no-daemon
+
+      - name: Beri nama APK
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp "${{ steps.zip.outputs.dir }}"/app/build/outputs/apk/debug/*.apk "$GITHUB_WORKSPACE/out/${{ steps.zip.outputs.name }}.apk"
+
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.NAMA }}
-          path: ${{ env.NAMA }}.apk
+          name: ${{ steps.zip.outputs.name }}
+          path: out/*.apk
