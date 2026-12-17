@@ -7,17 +7,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Ekstrak zip terbaru
         id: zip
         run: |
-          ZIP=""; BEST=0
-          for f in $(ls launcher-tahap*.zip | sort -V); do
-            T=$(git log -1 --format=%ct -- "$f")
-            if [ "$T" -ge "$BEST" ]; then BEST=$T; ZIP=$f; fi
-          done
+          ZIP=$(ls -1 launcher-tahap*.zip | sort -V | tail -n 1)
           echo "Membangun: $ZIP"
           NAME="${ZIP%.zip}"
           mkdir -p /tmp/src
@@ -46,4 +40,3 @@ jobs:
         with:
           name: ${{ steps.zip.outputs.name }}
           path: out/*.apk
-          
